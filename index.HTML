@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>STAR CRM - Lead Manager</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    .section { margin-bottom: 30px; }
+    input, select, textarea { padding: 8px; margin: 5px; width: 250px; }
+    .hidden { display: none; }
+    .lead-entry { border: 1px solid #ccc; padding: 10px; margin: 5px 0; }
+  </style>
+</head>
+<body>
+
+  <div class="section">
+    <h2>🔐 Login</h2>
+    <select id="userRole">
+      <option value="">-- Select Role --</option>
+      <option value="Caller">Caller</option>
+      <option value="Supervisor">Supervisor</option>
+      <option value="Admin">Admin</option>
+    </select>
+    <input type="text" id="username" placeholder="Enter your name" />
+    <button onclick="login()">Login</button>
+  </div>
+
+  <div class="section hidden" id="dashboard">
+    <h2>📋 Dashboard - Welcome <span id="userNameDisplay"></span></h2>
+
+    <div id="leadForm">
+      <h3>Add / Update Lead</h3>
+      <input placeholder="Customer Name" id="customerName" />
+      <input placeholder="Mobile No" id="mobile" />
+      <input placeholder="Vehicle RC No" id="rcNo" />
+      <input placeholder="Loan Amount" id="loanAmt" />
+      <select id="executiveSelect"></select>
+      <select id="callerSelect" multiple></select>
+      <select id="supervisorSelect"></select>
+      <textarea id="remark" placeholder="Enter Remark"></textarea>
+
+      <h4>WhatsApp Message</h4>
+      <select id="waMode">
+        <option value="auto">Auto Send</option>
+        <option value="manual">Manual Send</option>
+      </select>
+      <textarea id="waTemplate" rows="3"></textarea>
+      <button onclick="submitLead()">Submit Lead</button>
+    </div>
+
+    <div class="section">
+      <h3>📄 Assigned Leads</h3>
+      <div id="leadList"></div>
+    </div>
+  </div>
+
+  <script>
+    let role = '', username = '';
+    let masterDataURL = "https://opensheet.elk.sh/1n1169cJPbAj8s5IO7w32i0DkUHQzkK6ZJvWH2UGYpQo/Master_Data";
+    let crmSheetID = "1OWcTw3bonIR_QqCuR1569nK5JaKtgYOTFWpJvvZbQIM";
+
+    async function login() {
+      role = document.getElementById('userRole').value;
+      username = document.getElementById('username').value;
+      if (!role || !username) return alert("Please select role and enter name");
+
+      document.getElementById('userNameDisplay').innerText = `${username} (${role})`;
+      document.getElementById('dashboard').classList.remove('hidden');
+
+      await loadDropdowns();
+      await loadWATemplate();
+      await loadLeads();
+    }
+
+    async function loadDropdowns() {
+      let res = await fetch(masterDataURL);
+      let data = await res.json();
+
+      const execSel = document.getElementById("executiveSelect");
+      const callSel = document.getElementById("callerSelect");
+      const supSel = document.getElementById("supervisorSelect");
+
+      execSel.innerHTML = callSel.innerHTML = supSel.innerHTML = '';
+      
+      // Populating Executive, Caller, and Supervisor dropdowns dynamically
+      data.executiveNames.forEach((name) => {
+        execSel.innerHTML += `<option value="${name}">${name}</option>`;
+      });
+
+      data.callerNames.forEach((name) => {
+        callSel.innerHTML += `<option value="${name}">${name}</option>`;
+      });
+
+      data.supervisorNames.forEach((name) => {
+        supSel.innerHTML += `<option value="${name}">${name}</option>`;
+      });
+    }
+
+    async function loadWATemplate() {
+      // Fetch WhatsApp template from the master data
+      let res = await fetch(masterDataURL);
+      let data = await res.json();
+      document.getElementById('waTemplate').value = data.waTemplate;
+    }
+
+    async function loadLeads() {
+      // Fetch assigned leads for the current user role
+      let res = await fetch(`https://script.google.com/macros/s/AKfycbwYYrlMM3Fw-npTRr8jrLKq7xiDVSB_FTaS_QcrRQpDH9cznSh8NDPjnJWNtuGmo3kwcQ/exec?role=${role}&username=${username}`);
+      let leads = await res.json();
+      
+      const leadList = document.getElementById('leadList');
+      leadList.innerHTML = '';
+      leads.forEach((lead) => {
+        leadList.innerHTML += `
+          <div class="lead-entry">
+            <h4>Lead ID: ${lead.lead_id}</h4>
+            <p>Customer: ${lead.customer_name}</p>
+            <p>Status: ${lead.status}</p>
+            <p>Assigned Callers: ${lead.callers.join(', ')}</p>
+            <p>Supervisor: ${lead.supervisor}</p>
+          </div>
+        `;
+      });
+    }
+
+    async function submitLead() {
+      let leadData = {
+        customerName: document.getElementById('customerName').value,
+        mobile: document.getElementById('mobile').value,
+        rcNo: document.getElementById('rcNo').value,
+        loanAmt: document.getElementById('loanAmt').value,
+        executive: document.getElementById('executiveSelect').value,
+        callers: Array.from(document.getElementById('callerSelect').selectedOptions).map(option => option.value),
+        supervisor: document.getElementById('supervisorSelect').value,
+        remark: document.getElementById('remark').value,
+        waMode: document.getElementById('waMode').value,
+        waTemplate: document.getElementById('waTemplate').value
+      };
+
+      let res = await fetch('https://script.google.com/macros/s/AKfycbwYYrlMM3Fw-npTRr8jrLKq7xiDVSB_FTaS_QcrRQpDH9cznSh8NDPjnJWNtuGmo3kwcQ/exec', {
+        method: 'POST',
+        body: JSON.stringify(leadData),
+        headers: { 'Content-Type': 'application/json' }
+      });
+
+      if (res.ok) {
+        alert("Lead submitted successfully!");
+        loadLeads(); // Reload leads after submission
+      } else {
+        alert("Failed to submit lead.");
+      }
+    }
+  </script>
+
+</body>
+</html>
